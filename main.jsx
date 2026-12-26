@@ -16,20 +16,18 @@ function Preview({ html }) {
     <iframe sandbox="allow-scripts" srcDoc={shown} title="Feature preview" />
   );
 }
-const examples = [
-  "Given the first payment succeeded but the response timed out, when the shopper retries, then the order shows one successful payment and no second charge.",
-  "How do we tell a pending payment from a failed one? This determines when it is safe to enable Retry.",
-  "Two tabs retry the same order at once. Verify that both show the same final status and only one charge succeeds.",
-];
+import { Rich, examples } from "./rich.jsx";
+import DesignPicker from "./DesignPicker.jsx";
+import { defaultEpic, restoreWorkspace } from "./epics.js";
 import { render, starter } from "./prototype.js";
 function initial() {
   try {
     const raw = localStorage.getItem(storage);
-    if (raw !== null) return { items: restore(raw), raw };
+    if (raw !== null) return { ...restoreWorkspace(raw), raw };
   } catch {
-    return { items: example(), locked: true };
+    return { items: example(), epics: [defaultEpic], locked: true };
   }
-  return { items: example() };
+  return { items: example(), epics: [defaultEpic] };
 }
 function example() {
   const flow = starter("Payment timed out", sample);
@@ -50,6 +48,7 @@ function example() {
   return [
     {
       name: "Payment retry",
+      epicId: "general",
       story: sample,
       design: "",
       flow,
@@ -85,7 +84,16 @@ function App() {
   );
   const [loaded] = useState(initial);
   const [items, setItems] = useState(loaded.items);
-  const [index, select] = useState(0);
+  const [epics, setEpics] = useState(loaded.epics);
+  const [epicId, setEpicId] = useState(loaded.epics[0].id);
+  const [index, select] = useState(
+    loaded.items.findIndex((f) => f.epicId === loaded.epics[0].id),
+  );
+  const epic = epics.find((e) => e.id === epicId) || epics[0];
+  const [creating, setCreating] = useState(false);
+  const [epicName, setEpicName] = useState("");
+  const [epicDesc, setEpicDesc] = useState("");
+
   const [mode, choose] = useState("Prototype");
   const [status, setStatus] = useState(
     loaded.raw ? "Saved locally" : "Local workspace",
@@ -93,7 +101,8 @@ function App() {
   const nameField = React.useRef(null);
   const [wide, expand] = useState(false);
   const [warning, warn] = useState("");
-  const f = items[index];
+  const hasFeature = index >= 0 && items[index]?.epicId === epic.id;
+  const f = hasFeature ? items[index] : { name: "", story: "", design: "" };
   const story = f.story;
   const pending = React.useRef(null);
   const timer = React.useRef(null);
@@ -130,10 +139,11 @@ function App() {
       flush();
     };
   }, []);
-  function persist(next) {
+  function persist(next, nextEpics = epics) {
     setItems(next);
+    setEpics(nextEpics);
     if (loaded.locked) return;
-    pending.current = next;
+    pending.current = { items: next, epics: nextEpics };
     setStatus("Saving…");
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
@@ -179,9 +189,11 @@ function App() {
           <h1>Feature workspace</h1>
           <button
             className="jump link"
+            disabled={!hasFeature}
             onClick={() => {
               choose("Prototype");
               const output = document.getElementById("output");
+              if (!output) return;
               output.focus({ preventScroll: true });
               output.scrollIntoView();
             }}
@@ -191,14 +203,21 @@ function App() {
           <div className="row">
             <select
               aria-label="Feature"
-              value={index}
+              value={hasFeature ? index : ""}
               onChange={(e) => (select(Number(e.target.value)), expand(false))}
             >
-              {items.map((x, i) => (
-                <option key={i} value={i}>
-                  {i + 1}. {x.name || "Untitled"}
+              {!hasFeature && (
+                <option value="" disabled>
+                  No features yet
                 </option>
-              ))}
+              )}
+              {items.map((x, i) =>
+                x.epicId === epic.id ? (
+                  <option key={i} value={i}>
+                    {i + 1}. {x.name || "Untitled"}
+                  </option>
+                ) : null,
+              )}
             </select>
             <button
               onClick={() => {
@@ -206,8 +225,10 @@ function App() {
                   ...items,
                   {
                     name: "Feature " + (items.length + 1),
+                    epicId: epic.id,
                     story: "",
                     design: f.design,
+                    designFile: f.designFile,
                   },
                 ]);
                 expand(false);
@@ -227,188 +248,339 @@ function App() {
           </p>
         )}
         {warning && <p role="alert">{warning}</p>}
-        <article className={wide ? "wide" : ""}>
-          <section className="brief">
-            <h2>Feature details</h2>
+        <section className="epicbar">
+          <div className="row epic-controls">
             <label>
-              Feature name
+              Epic
+              <select
+                aria-label="Epic"
+                value={epic.id}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setEpicId(id);
+                  select(items.findIndex((x) => x.epicId === id));
+                  expand(false);
+                }}
+              >
+                {epics.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name || "Untitled epic"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="link"
+              onClick={() => {
+                setEpicName("");
+                setEpicDesc("");
+                setCreating(true);
+              }}
+            >
+              + Epic
+            </button>
+          </div>
+          <details>
+            <summary>
+              Edit epic details ·{" "}
+              {items.filter((x) => x.epicId === epic.id).length} features
+            </summary>
+            <label>
+              Epic name <span className="required">*</span>
               <input
-                ref={nameField}
-                dir="auto"
+                required
                 maxLength={90}
-                value={f.name}
-                onChange={(e) => change({ name: e.target.value })}
+                value={epic.name}
+                onChange={(e) =>
+                  persist(
+                    items,
+                    epics.map((x) =>
+                      x.id === epic.id ? { ...x, name: e.target.value } : x,
+                    ),
+                  )
+                }
               />
             </label>
             <label>
-              User story
+              Description
               <textarea
-                dir="auto"
-                placeholder="As a … I want … so that …"
                 maxLength={3000}
-                value={story}
-                onChange={(e) => change({ story: e.target.value })}
+                value={epic.description}
+                onChange={(e) =>
+                  persist(
+                    items,
+                    epics.map((x) =>
+                      x.id === epic.id
+                        ? { ...x, description: e.target.value }
+                        : x,
+                    ),
+                  )
+                }
               />
             </label>
-            <label>
-              Design system <small>Optional</small>
-              <textarea
-                className="design"
-                dir="auto"
-                placeholder="Paste style guidelines or CSS tokens…"
-                maxLength={5000}
-                value={f.design}
-                onChange={(e) => update({ design: e.target.value })}
-              />
-            </label>
-            <small>
-              Copied to new features. Try <code>--primary: #3344aa;</code>
-            </small>
-          </section>
-          <section className="output" id="output" tabIndex={-1}>
-            <nav aria-label="Output type">
-              {["Prototype", ...modes].map((m) => (
+          </details>
+          {epic.description && <p dir="auto">{epic.description}</p>}
+          {creating && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!epicName.trim()) return;
+                const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+                persist(items, [
+                  ...epics,
+                  { id, name: epicName.trim(), description: epicDesc },
+                ]);
+                setEpicId(id);
+                select(-1);
+                setCreating(false);
+                expand(false);
+              }}
+            >
+              <label>
+                Epic name <span className="required">*</span>
+                <input
+                  autoFocus
+                  required
+                  maxLength={90}
+                  value={epicName}
+                  onChange={(e) => setEpicName(e.target.value)}
+                />
+              </label>
+              <label>
+                Description
+                <textarea
+                  maxLength={3000}
+                  value={epicDesc}
+                  onChange={(e) => setEpicDesc(e.target.value)}
+                />
+              </label>
+              <div className="row">
+                <button disabled={!epicName.trim()} type="submit">
+                  Create epic
+                </button>
                 <button
-                  key={m}
-                  className="option"
-                  aria-pressed={m === mode}
-                  onClick={() => {
-                    choose(m);
-                    expand(false);
+                  className="link"
+                  type="button"
+                  onClick={() => setCreating(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+        {!hasFeature ? (
+          <section className="empty">
+            <h2>No features in this epic</h2>
+            <p>Use + Feature to add the first story.</p>
+          </section>
+        ) : (
+          <article className={wide ? "wide" : ""}>
+            <section className="brief">
+              <h2>Feature details</h2>
+              <label>
+                Move to epic
+                <select
+                  aria-label="Move feature to epic"
+                  value={epic.id}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    update({ epicId: id });
+                    setEpicId(id);
                   }}
                 >
-                  {m}
-                </button>
-              ))}
-            </nav>
-            <div className="pane" key={mode}>
-              {mode === "Prototype" ? (
-                <>
-                  <div className="toolbar">
-                    <div>
-                      <h2>Interactive preview</h2>
-                      <small>
-                        {f.source || "Starter template"} · {flow.screens.length}{" "}
-                        screens
-                      </small>
-                    </div>
-                    <button
-                      className="download"
-                      disabled={!canExport(f)}
-                      onClick={download}
-                    >
-                      Download HTML
-                    </button>
-                  </div>
-                  {f.stale && (
-                    <p role="alert">
-                      Previous version. Generate a new flow or use the starter
-                      for the updated story before exporting.
-                    </p>
-                  )}
-                  <Preview key={index} html={html} />
-                  <div className="row">
-                    {!f.stale && canExport(f) && (
-                      <Editor
-                        key={JSON.stringify([index, flow, story])}
-                        flow={flow}
-                        save={(flow) =>
-                          update({
-                            flow,
-                            source: "Edited prototype",
-                            stale: false,
-                          })
-                        }
-                      />
-                    )}
-                    <button
-                      className="link expand"
-                      aria-pressed={wide}
-                      onClick={() => expand(!wide)}
-                    >
-                      {wide ? "Show details" : "Expand preview"}
-                    </button>
-                    {f.flow && (
-                      <button
-                        className="link"
-                        onClick={() =>
-                          window.confirm(
-                            "Replace the current preview with the starter?",
-                          ) &&
-                          update({ flow: null, source: null, stale: false })
-                        }
-                      >
-                        Use starter
-                      </button>
-                    )}
-                  </div>
-                  {configured ? (
-                    !Panel ? (
-                      activate
-                    ) : (
-                      <Panel
-                        task="generate"
-                        key={JSON.stringify([index, f.name, story, f.design])}
-                        feature={f}
-                        save={update}
-                      />
-                    )
-                  ) : (
-                    <p>
-                      Local mode · Customize the flow manually or configure
-                      TensorPass for AI generation.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  {f.reviews?.[mode] ? (
-                    <>
-                      <div className="answer" dir="auto">
-                        {f.reviews[mode]}
+                  {epics.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name || "Untitled epic"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Feature name <span className="required">*</span>
+                <input
+                  required
+                  ref={nameField}
+                  dir="auto"
+                  maxLength={90}
+                  value={f.name}
+                  onChange={(e) => change({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                User story <span className="required">*</span>
+                <textarea
+                  required
+                  dir="auto"
+                  placeholder="As a … I want … so that …"
+                  maxLength={3000}
+                  value={story}
+                  onChange={(e) => change({ story: e.target.value })}
+                />
+              </label>
+              <label>
+                Design system
+                <textarea
+                  className="design"
+                  dir="auto"
+                  placeholder="Paste style guidelines or CSS tokens…"
+                  maxLength={50000}
+                  value={f.design}
+                  onChange={(e) =>
+                    update({ design: e.target.value, designFile: "" })
+                  }
+                />
+              </label>
+              <small>Text, CSS tokens or design guidelines.</small>
+              <DesignPicker key={index} feature={f} change={update} />
+            </section>
+            <section className="output" id="output" tabIndex={-1}>
+              <nav aria-label="Output type">
+                {["Prototype", ...modes].map((m) => (
+                  <button
+                    key={m}
+                    className="option"
+                    aria-pressed={m === mode}
+                    onClick={() => {
+                      choose(m);
+                      expand(false);
+                    }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </nav>
+              <div className="pane" key={mode}>
+                {mode === "Prototype" ? (
+                  <>
+                    <div className="toolbar">
+                      <div>
+                        <h2>Interactive preview</h2>
+                        <small>
+                          {f.source || "Starter template"} ·{" "}
+                          {flow.screens.length} screens
+                        </small>
                       </div>
                       <button
-                        className="link"
-                        onClick={() =>
-                          update({
-                            reviews: { ...f.reviews, [mode]: undefined },
-                          })
-                        }
+                        className="download"
+                        disabled={!canExport(f)}
+                        onClick={download}
                       >
-                        Clear saved review
+                        Download HTML
                       </button>
-                    </>
-                  ) : configured ? (
-                    !Panel ? (
-                      activate
+                    </div>
+                    {f.stale && (
+                      <p role="alert">
+                        Previous version. Generate a new flow or use the starter
+                        for the updated story before exporting.
+                      </p>
+                    )}
+                    <Preview key={index} html={html} />
+                    <div className="row">
+                      {!f.stale && canExport(f) && (
+                        <Editor
+                          key={JSON.stringify([index, flow, story])}
+                          flow={flow}
+                          save={(flow) =>
+                            update({
+                              flow,
+                              source: "Edited prototype",
+                              stale: false,
+                            })
+                          }
+                        />
+                      )}
+                      <button
+                        className="link expand"
+                        aria-pressed={wide}
+                        onClick={() => expand(!wide)}
+                      >
+                        {wide ? "Show details" : "Expand preview"}
+                      </button>
+                      {f.flow && (
+                        <button
+                          className="link"
+                          onClick={() =>
+                            window.confirm(
+                              "Replace the current preview with the starter?",
+                            ) &&
+                            update({ flow: null, source: null, stale: false })
+                          }
+                        >
+                          Use starter
+                        </button>
+                      )}
+                    </div>
+                    {configured ? (
+                      !Panel ? (
+                        activate
+                      ) : (
+                        <Panel
+                          task="generate"
+                          key={JSON.stringify([index, f.name, story, f.design])}
+                          feature={f}
+                          save={update}
+                        />
+                      )
                     ) : (
-                      <Panel
-                        task="review"
-                        save={(answer) =>
-                          update({ reviews: { ...f.reviews, [mode]: answer } })
-                        }
-                        key={JSON.stringify([index, story, mode])}
-                        story={story}
-                        mode={mode}
-                      />
-                    )
-                  ) : (
-                    <p>
-                      Local mode · AI reviews need a TensorPass site key. See
-                      the README for setup.
-                    </p>
-                  )}
-                  {!f.reviews?.[mode] && story === sample && (
-                    <aside>
-                      <small>Written example · Payment retry</small>
-                      <p>{examples[modes.indexOf(mode)]}</p>
-                    </aside>
-                  )}
-                </>
-              )}
-            </div>
-          </section>
-        </article>
+                      <p>
+                        Local mode · Customize the flow manually or configure
+                        TensorPass for AI generation.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {f.reviews?.[mode] ? (
+                      <>
+                        <div className="answer" dir="auto">
+                          <Rich text={f.reviews[mode]} />
+                        </div>
+                        <button
+                          className="link"
+                          onClick={() =>
+                            update({
+                              reviews: { ...f.reviews, [mode]: undefined },
+                            })
+                          }
+                        >
+                          Clear saved review
+                        </button>
+                      </>
+                    ) : configured ? (
+                      !Panel ? (
+                        activate
+                      ) : (
+                        <Panel
+                          task="review"
+                          save={(answer) =>
+                            update({
+                              reviews: { ...f.reviews, [mode]: answer },
+                            })
+                          }
+                          key={JSON.stringify([index, story, mode])}
+                          story={story}
+                          mode={mode}
+                        />
+                      )
+                    ) : (
+                      <p>
+                        Local mode · AI reviews need a TensorPass site key. See
+                        the README for setup.
+                      </p>
+                    )}
+                    {!f.reviews?.[mode] && story === sample && (
+                      <aside>
+                        <small>Written example · Payment retry</small>
+                        <Rich text={examples[modes.indexOf(mode)]} />
+                      </aside>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+          </article>
+        )}
       </main>
     </>
   );

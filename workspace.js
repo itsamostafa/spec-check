@@ -20,6 +20,7 @@ export function restore(raw) {
       name: item.name,
       story: item.story,
       design: item.design,
+      designFile: typeof item.designFile === "string" ? item.designFile : "",
       reviews,
       flow,
       stale: !!item.stale,

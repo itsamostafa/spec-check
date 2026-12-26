@@ -1,0 +1,43 @@
+import os,json,base64
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--no-sandbox'])
+ t=b.new_page(viewport={'width':1360,'height':940})
+ t.set_default_timeout(4000)
+ t.goto('http://localhost:4195')
+ t.get_by_role('button',name='Acceptance criteria').click()
+ expect(t.locator('.rich h3')).to_have_count(6)
+ t.get_by_role('button',name='+ Epic',exact=True).click()
+ t.locator('.epicbar form input').fill('Customer onboarding')
+ t.locator('.epicbar form textarea').fill('Improve activation')
+ t.get_by_role('button',name='Create epic').click()
+ expect(t.get_by_text('No features in this epic')).to_be_visible()
+ t.get_by_role('button',name='+ Feature',exact=True).click()
+ t.locator('.brief input[required]').fill('Welcome')
+ t.locator('.brief textarea[required]').fill('Start onboarding')
+ t.locator('input[type=file]').set_input_files({'name':'tokens.css','mimeType':'text/css','buffer':b'--primary: #3344aa;'})
+ expect(t.frame_locator('iframe').get_by_text('Continue')).to_have_css('background-color','rgb(51, 68, 170)')
+ t.get_by_role('button',name='Browse GitHub').click()
+ t.get_by_placeholder('owner/repository').fill('demo/design')
+ def reply(r):
+  if r.request.url.endswith('/contents/'):
+   r.fulfill(json=[{'type':'dir','path':'styles','name':'styles'}])
+  elif r.request.url.endswith('/contents/styles'):
+   r.fulfill(json=[{'type':'file','path':'styles/tokens.css','name':'tokens.css','size':22}])
+  else:
+   r.fulfill(json={'type':'file','name':'tokens.css','size':22,'encoding':'base64','content':base64.b64encode(b'--primary: #117733;').decode()})
+ t.route('https://api.github.com/repos/demo/design/**',reply)
+ t.get_by_role('button',name='Browse files').click()
+ t.get_by_role('button',name='▸ styles').click()
+ t.get_by_role('button',name='tokens.css',exact=True).click()
+ expect(t.frame_locator('iframe').get_by_text('Continue')).to_have_css('background-color','rgb(17, 119, 51)')
+ t.get_by_role('button',name='+ Feature',exact=True).click()
+ t.locator('.brief input[required]').fill('Second step')
+ expect(t.get_by_label('Feature',exact=True).locator('option')).to_have_count(2)
+ t.reload()
+ t.get_by_label('Epic',exact=True).select_option(label='Customer onboarding')
+ expect(t.get_by_label('Feature',exact=True).locator('option')).to_have_count(2)
+ expect(t.locator('.attached')).to_contain_text('demo/design/styles/tokens.css')
+ t.get_by_label('Epic',exact=True).select_option(label='General')
+ expect(t.get_by_label('Feature',exact=True).locator('option')).to_have_count(1)
+ print('Epic grouping, migration, rich output, upload and mocked repository picker passed')

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Rich } from "./rich.jsx";
 import { system, prompt } from "./review.js";
 import { instruction, validate } from "./prototype.js";
 import { completed } from "./workspace.js";
@@ -35,7 +36,7 @@ function Review({ story, mode, save }) {
     return (
       <>
         <button onClick={stop}>Stop review</button>
-        <p dir="auto">{turn?.answer || "Reviewing…"}</p>
+        <Rich text={turn?.answer || "Reviewing…"} />
       </>
     );
   if (turn || error)

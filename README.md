@@ -54,3 +54,11 @@ With a site key configured, choose **Enable AI** to load the TensorPass SDK. The
 The preview uses a sandboxed iframe. Standalone HTML permits only the bundled navigation script by its SHA-256 hash, blocks external connections and disables form submission. The test suite checks the hash against the emitted script. Update the policy when intentionally changing navigation code.
 
 Storage writes are batched after 250 ms of inactivity and flushed on page hide. A changed storage snapshot pauses saving to avoid overwriting another tab. This check is best effort, not a transactional multi-user store.
+
+## Epics, richer reviews and design files
+
+An epic has a name and description and groups features. Add an epic, create features in it, or use Move to epic on an existing feature. Existing local workspaces migrate into General automatically. Reviews now use Markdown headings, bold labels and lists rendered as text-safe React elements.
+
+Choose Upload file or Browse GitHub in the Design system section. The picker navigates folders in public GitHub repositories, optionally at a branch/tag, and imports one supported text file up to 50 KB (CSS, SCSS, JSON, Markdown, text, YAML or tokens). Private repositories require downloading the file and uploading it manually. No GitHub access token is collected. Imported content is editable and is included in AI prototype requests after user action. The local renderer applies supported CSS tokens only; other formats provide design context to the AI. Inspect file content for secrets before importing. All storage remains local.
+
+The epic and file-picker browser checks live in tests/epics-browser.py and simulate GitHub responses.
