@@ -10,6 +10,17 @@ import "@tensorpass/aiconnect-react/styles.css";
 import "./style.css";
 import { sample, modes, system, prompt } from "./review.js";
 
+import Editor from "./Editor.jsx";
+import { storage, restore, revise, canExport, completed } from "./workspace.js";
+// The SDK keys saved turns by system text, independent of React component keys.
+function useIsolatedChat(instructions) {
+  const [session] = useState(() =>
+    crypto.getRandomValues(new Uint32Array(4)).join("-"),
+  );
+  return useAiChat({
+    system: instructions + "\nSession reference: " + session,
+  });
+}
 const siteKey = import.meta.env.VITE_TENSORPASS_SITE_KEY?.trim();
 const client = siteKey ? new AiConnect({ siteKey }) : null;
 const examples = [
@@ -17,44 +28,69 @@ const examples = [
   "How do we tell a pending payment from a failed one? This determines when it is safe to enable Retry.",
   "Two tabs retry the same order at once. Verify that both show the same final status and only one charge succeeds.",
 ];
-function Review({ story, mode }) {
-  const { turns, send, stop, busy, answering, error, reset } = useAiChat({
-    system,
-  });
+function Review({ story, mode, save }) {
+  const { turns, send, stop, busy, answering, error, reset } =
+    useIsolatedChat(system);
   const turn = turns.at(-1);
-  return (
-    <>
-      {busy ? (
+  const [question, ask] = useState("");
+  React.useEffect(() => {
+    if (completed(turn, busy, error, question)) {
+      save(turn.answer);
+      ask("");
+    }
+  }, [turn, busy, error, question]);
+  if (busy)
+    return (
+      <>
         <button onClick={stop}>Stop review</button>
-      ) : !answering ? (
-        <ConnectButton />
-      ) : turn ? (
-        <button onClick={reset}>Clear review</button>
-      ) : (
+        <p dir="auto">{turn?.answer || "Reviewing…"}</p>
+      </>
+    );
+  if (turn || error)
+    return (
+      <>
+        <p role="alert">{error || "Review interrupted. Please retry."}</p>
         <button
-          disabled={!story.trim()}
-          onClick={() => send(prompt(story, mode))}
+          onClick={() => {
+            ask("");
+            reset();
+          }}
         >
-          Review story →
+          Reset review
         </button>
-      )}
-      <div role="status" dir="auto">
-        {error ||
-          (turn?.blocked
-            ? "Review blocked. Revise the story."
-            : turn?.answer ||
-              (busy ? "Reviewing…" : turn?.stopped ? "Review stopped." : ""))}
-      </div>
+      </>
+    );
+  return answering ? (
+    <>
+      <p>
+        Only the story goes to your AI provider. Omit sensitive information.
+      </p>
+      <button
+        disabled={!story.trim()}
+        onClick={() => {
+          const q = prompt(story, mode);
+          ask(q);
+          send(q);
+        }}
+      >
+        Review story →
+      </button>
     </>
+  ) : (
+    <ConnectButton />
   );
 }
 import { instruction, render, starter, validate } from "./prototype.js";
-const storage = "speccheck.features.v1";
 function initial() {
   try {
-    const data = JSON.parse(localStorage.getItem(storage));
-    if (data?.length) return data;
-  } catch {}
+    const raw = localStorage.getItem(storage);
+    if (raw) return { items: restore(raw) };
+  } catch {
+    return { items: example(), locked: true };
+  }
+  return { items: example() };
+}
+function example() {
   const flow = starter("Payment timed out", sample);
   flow.screens[0].body =
     "Order #1842 · $42.00\nWe lost the connection. Check the payment before retrying.";
@@ -81,22 +117,25 @@ function initial() {
   ];
 }
 function Generate({ feature, save }) {
-  const { turns, send, busy, stop, answering, error, reset } = useAiChat({
-    system: instruction,
-  });
+  const { turns, send, busy, stop, answering, error, reset } =
+    useIsolatedChat(instruction);
+  const pending = React.useRef(null);
   const turn = turns.at(-1);
   const [problem, setProblem] = useState("");
   const done = React.useRef(null);
   React.useEffect(() => {
-    if (!turn || busy || done.current === turn || error) return;
-    if (turn.failed || turn.stopped || turn.blocked || !turn.answer) {
+    if (!pending.current || !turn || busy || done.current === turn || error)
+      return;
+    if (!completed(turn, busy, error, pending.current)) {
       setProblem("No complete prototype received. Please retry.");
       return;
     }
     try {
       const flow = validate(turn.answer);
       done.current = turn;
-      save({ flow, source: "AI prototype" });
+      pending.current = null;
+      save({ flow, source: "AI prototype", stale: false });
+      reset();
       setProblem("");
     } catch {
       setProblem("Incomplete flow. Retry to keep all screens connected.");
@@ -121,14 +160,14 @@ function Generate({ feature, save }) {
         </button>
       ) : answering ? (
         <button
-          disabled={!feature.story.trim()}
+          disabled={!feature.story.trim() || !feature.name.trim()}
           onClick={() =>
             send(
-              JSON.stringify({
+              (pending.current = JSON.stringify({
                 feature: feature.name,
                 story: feature.story,
                 design: feature.design,
-              }),
+              })),
             )
           }
         >
@@ -141,7 +180,8 @@ function Generate({ feature, save }) {
   );
 }
 function App() {
-  const [items, setItems] = useState(initial);
+  const [loaded] = useState(initial);
+  const [items, setItems] = useState(loaded.items);
   const [index, select] = useState(0);
   const [mode, choose] = useState("Prototype");
   const [warning, warn] = useState("");
@@ -149,6 +189,7 @@ function App() {
   const story = f.story;
   function persist(next) {
     setItems(next);
+    if (loaded.locked) return;
     try {
       localStorage.setItem(storage, JSON.stringify(next));
       warn("");
@@ -162,7 +203,7 @@ function App() {
     );
   }
   function change(data) {
-    update({ ...data, stale: !!f.flow });
+    update(revise(f, data));
   }
   const flow =
     f.flow ||
@@ -187,9 +228,15 @@ function App() {
       <main>
         <h1>Feature workspace</h1>
         <p>
-          Review a story or try its interactive flow. Features are saved in this
-          browser.
+          Write a story, edit the screens and export a working HTML demo. Saved
+          in this browser.
         </p>
+        {loaded.locked && (
+          <p role="alert">
+            Saved workspace unavailable. This session is temporary. Your
+            previous data has not been overwritten.
+          </p>
+        )}
         {warning && <p role="alert">{warning}</p>}
         <div className="row">
           <select
@@ -277,9 +324,18 @@ function App() {
                 </p>
                 {f.stale && (
                   <p role="alert">
-                    Story or name changed. The preview still shows your previous
-                    flow.
+                    Previous version. Generate a new flow or use the starter for
+                    the updated story before exporting.
                   </p>
+                )}
+                {!f.stale && canExport(f) && (
+                  <Editor
+                    key={JSON.stringify([index, flow, story])}
+                    flow={flow}
+                    save={(flow) =>
+                      update({ flow, source: "Edited prototype", stale: false })
+                    }
+                  />
                 )}
                 <iframe
                   sandbox="allow-scripts"
@@ -287,14 +343,16 @@ function App() {
                   title="Feature preview"
                 />
                 <div className="row">
-                  <button disabled={!story.trim()} onClick={download}>
+                  <button disabled={!canExport(f)} onClick={download}>
                     Download HTML
                   </button>
                   {f.flow && (
                     <button
                       className="link"
                       onClick={() =>
-                        update({ flow: null, source: null, stale: false })
+                        window.confirm(
+                          "Replace the current preview with the starter?",
+                        ) && update({ flow: null, source: null, stale: false })
                       }
                     >
                       Use starter
@@ -309,24 +367,43 @@ function App() {
                   />
                 ) : (
                   <p>
-                    Set VITE_TENSORPASS_SITE_KEY to generate custom flows with
-                    AI Connect. The starter simulates success and error states
-                    locally.
+                    Local mode · Edit screen text and buttons here. For AI
+                    generation, follow the TensorPass setup in the README.
                   </p>
                 )}
               </>
             ) : (
               <>
-                {client ? (
+                {f.reviews?.[mode] ? (
+                  <>
+                    <div className="answer" dir="auto">
+                      {f.reviews[mode]}
+                    </div>
+                    <button
+                      className="link"
+                      onClick={() =>
+                        update({ reviews: { ...f.reviews, [mode]: undefined } })
+                      }
+                    >
+                      Clear saved review
+                    </button>
+                  </>
+                ) : client ? (
                   <Review
+                    save={(answer) =>
+                      update({ reviews: { ...f.reviews, [mode]: answer } })
+                    }
                     key={JSON.stringify([index, story, mode])}
                     story={story}
                     mode={mode}
                   />
                 ) : (
-                  <p>Set VITE_TENSORPASS_SITE_KEY to enable live reviews.</p>
+                  <p>
+                    Local mode · AI reviews need a TensorPass site key. See the
+                    README for setup.
+                  </p>
                 )}
-                {story === sample && (
+                {!f.reviews?.[mode] && story === sample && (
                   <aside>
                     <small>Written example · Payment retry</small>
                     <p>{examples[modes.indexOf(mode)]}</p>

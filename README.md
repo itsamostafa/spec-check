@@ -38,3 +38,11 @@ AiConnectProvider, ConnectButton and useAiChat from @tensorpass/aiconnect-react 
 Run npm test for unit tests and npm run build for production. A live AI smoke test requires a valid site key and an answering provider. Verify generated flows before sharing.
 
 AI assistance: GPT-6.3 Astra helped write the code, tests and documentation.
+
+## Edit and verify a feature
+
+Use **Edit screens** to adjust titles, descriptions and button copy without an AI account. Save the draft before switching features. Navigation targets stay fixed. Restart flow clears typed prototype inputs. Name or story changes mark a saved prototype out of date and block HTML export until you regenerate or use the starter. Changing the story also clears saved reviews. Completed reviews are stored per feature and focus in this browser, so use sample data on shared devices.
+
+The workspace module validates stored records and decides when a review or export is current. Invalid storage opens a temporary workspace without overwriting the previous data. Each mounted AI task has a separate SDK conversation reference. The app accepts a completed answer only for the question it submitted.
+
+For a browser smoke test, install Python Playwright and Chromium, run npm run build without a site key, serve dist on localhost:4195 and run python tests/browser.py. Set CHROMIUM to a custom browser executable if needed. The test covers editing, storage recovery and a downloaded prototype. It does not call an AI service.
