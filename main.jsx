@@ -1,90 +1,31 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AiConnect } from "@tensorpass/aiconnect";
-import {
-  AiConnectProvider,
-  ConnectButton,
-  useAiChat,
-} from "@tensorpass/aiconnect-react";
-import "@tensorpass/aiconnect-react/styles.css";
 import "./style.css";
-import { sample, modes, system, prompt } from "./review.js";
+import { sample, modes } from "./review.js";
 
 import Editor from "./Editor.jsx";
-import { storage, restore, revise, canExport, completed } from "./workspace.js";
-// The SDK keys saved turns by system text, independent of React component keys.
-function useIsolatedChat(instructions) {
-  const [session] = useState(() =>
-    crypto.getRandomValues(new Uint32Array(4)).join("-"),
+import { storage, restore, revise, canExport } from "./workspace.js";
+const configured = !!import.meta.env.VITE_TENSORPASS_SITE_KEY?.trim();
+function Preview({ html }) {
+  const [shown, setShown] = useState(html);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setShown(html), 160);
+    return () => clearTimeout(timer);
+  }, [html]);
+  return (
+    <iframe sandbox="allow-scripts" srcDoc={shown} title="Feature preview" />
   );
-  return useAiChat({
-    system: instructions + "\nSession reference: " + session,
-  });
 }
-const siteKey = import.meta.env.VITE_TENSORPASS_SITE_KEY?.trim();
-const client = siteKey ? new AiConnect({ siteKey }) : null;
 const examples = [
   "Given the first payment succeeded but the response timed out, when the shopper retries, then the order shows one successful payment and no second charge.",
   "How do we tell a pending payment from a failed one? This determines when it is safe to enable Retry.",
   "Two tabs retry the same order at once. Verify that both show the same final status and only one charge succeeds.",
 ];
-function Review({ story, mode, save }) {
-  const { turns, send, stop, busy, answering, error, reset } =
-    useIsolatedChat(system);
-  const turn = turns.at(-1);
-  const [question, ask] = useState("");
-  React.useEffect(() => {
-    if (completed(turn, busy, error, question)) {
-      save(turn.answer);
-      ask("");
-    }
-  }, [turn, busy, error, question]);
-  if (busy)
-    return (
-      <>
-        <button onClick={stop}>Stop review</button>
-        <p dir="auto">{turn?.answer || "Reviewing…"}</p>
-      </>
-    );
-  if (turn || error)
-    return (
-      <>
-        <p role="alert">{error || "Review interrupted. Please retry."}</p>
-        <button
-          onClick={() => {
-            ask("");
-            reset();
-          }}
-        >
-          Reset review
-        </button>
-      </>
-    );
-  return answering ? (
-    <>
-      <p>
-        Only the story goes to your AI provider. Omit sensitive information.
-      </p>
-      <button
-        disabled={!story.trim()}
-        onClick={() => {
-          const q = prompt(story, mode);
-          ask(q);
-          send(q);
-        }}
-      >
-        Review story →
-      </button>
-    </>
-  ) : (
-    <ConnectButton />
-  );
-}
-import { instruction, render, starter, validate } from "./prototype.js";
+import { render, starter } from "./prototype.js";
 function initial() {
   try {
     const raw = localStorage.getItem(storage);
-    if (raw) return { items: restore(raw) };
+    if (raw !== null) return { items: restore(raw), raw };
   } catch {
     return { items: example(), locked: true };
   }
@@ -116,70 +57,32 @@ function example() {
     },
   ];
 }
-function Generate({ feature, save }) {
-  const { turns, send, busy, stop, answering, error, reset } =
-    useIsolatedChat(instruction);
-  const pending = React.useRef(null);
-  const turn = turns.at(-1);
-  const [problem, setProblem] = useState("");
-  const done = React.useRef(null);
-  React.useEffect(() => {
-    if (!pending.current || !turn || busy || done.current === turn || error)
-      return;
-    if (!completed(turn, busy, error, pending.current)) {
-      setProblem("No complete prototype received. Please retry.");
-      return;
-    }
+function App() {
+  const [Panel, enable] = useState(null);
+  const [loading, isLoading] = useState(false);
+  const [failed, fail] = useState(false);
+  async function loadAI() {
+    isLoading(true);
+    fail(false);
     try {
-      const flow = validate(turn.answer);
-      done.current = turn;
-      pending.current = null;
-      save({ flow, source: "AI prototype", stale: false });
-      reset();
-      setProblem("");
+      const mod = await import("./AiPanel.jsx");
+      enable(() => mod.default);
     } catch {
-      setProblem("Incomplete flow. Retry to keep all screens connected.");
+      fail(true);
+    } finally {
+      isLoading(false);
     }
-  }, [turn, busy, error]);
-  if (busy) return <button onClick={stop}>Stop generation</button>;
-  return (
+  }
+  const activate = (
     <div>
-      <small>
-        Generation shares this feature and its design notes with your AI
-        provider.
-      </small>
-      <div role="status">{error || problem}</div>
-      {turn || error ? (
-        <button
-          onClick={() => {
-            reset();
-            setProblem("");
-          }}
-        >
-          Reset generator
-        </button>
-      ) : answering ? (
-        <button
-          disabled={!feature.story.trim() || !feature.name.trim()}
-          onClick={() =>
-            send(
-              (pending.current = JSON.stringify({
-                feature: feature.name,
-                story: feature.story,
-                design: feature.design,
-              })),
-            )
-          }
-        >
-          Generate prototype
-        </button>
-      ) : (
-        <ConnectButton />
-      )}
+      <p>
+        Enable TensorPass to connect your AI. You choose when to send a request.
+      </p>
+      <button disabled={loading} onClick={loadAI}>
+        {loading ? "Loading…" : failed ? "Retry loading AI" : "Enable AI"}
+      </button>
     </div>
   );
-}
-function App() {
   const [loaded] = useState(initial);
   const [items, setItems] = useState(loaded.items);
   const [index, select] = useState(0);
@@ -187,15 +90,46 @@ function App() {
   const [warning, warn] = useState("");
   const f = items[index];
   const story = f.story;
-  function persist(next) {
-    setItems(next);
-    if (loaded.locked) return;
+  const pending = React.useRef(null);
+  const timer = React.useRef(null);
+  const snapshot = React.useRef(loaded.raw ?? null);
+  function flush() {
+    clearTimeout(timer.current);
+    if (!pending.current) return;
     try {
-      localStorage.setItem(storage, JSON.stringify(next));
+      if (localStorage.getItem(storage) !== snapshot.current) {
+        warn(
+          "Saved data changed elsewhere. Saving paused. Copy your changes before reloading.",
+        );
+        return;
+      }
+      const serialized = JSON.stringify(pending.current);
+      localStorage.setItem(storage, serialized);
+      snapshot.current = serialized;
+      pending.current = null;
       warn("");
     } catch {
       warn("Storage unavailable. Download your HTML before closing.");
     }
+  }
+  React.useEffect(() => {
+    const hide = () => {
+      if (document.hidden) flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hide);
+      flush();
+    };
+  }, []);
+  function persist(next) {
+    setItems(next);
+    if (loaded.locked) return;
+    pending.current = next;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 250);
   }
   function update(change) {
     persist(
@@ -205,10 +139,13 @@ function App() {
   function change(data) {
     update(revise(f, data));
   }
-  const flow =
-    f.flow ||
-    starter(f.name || "Feature", story || "Enter a user story to begin.");
-  const html = render(flow, f.design);
+  const flow = React.useMemo(
+    () =>
+      f.flow ||
+      starter(f.name || "Feature", story || "Enter a user story to begin."),
+    [f.flow, f.name, story],
+  );
+  const html = React.useMemo(() => render(flow, f.design), [flow, f.design]);
   function download() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -229,7 +166,7 @@ function App() {
         <h1>Feature workspace</h1>
         <p>
           Write a story, edit the screens and export a working HTML demo. Saved
-          in this browser.
+          locally in this browser.
         </p>
         {loaded.locked && (
           <p role="alert">
@@ -337,11 +274,7 @@ function App() {
                     }
                   />
                 )}
-                <iframe
-                  sandbox="allow-scripts"
-                  srcDoc={html}
-                  title="Feature preview"
-                />
+                <Preview key={index} html={html} />
                 <div className="row">
                   <button disabled={!canExport(f)} onClick={download}>
                     Download HTML
@@ -359,12 +292,17 @@ function App() {
                     </button>
                   )}
                 </div>
-                {client ? (
-                  <Generate
-                    key={JSON.stringify([index, f.name, story, f.design])}
-                    feature={f}
-                    save={update}
-                  />
+                {configured ? (
+                  !Panel ? (
+                    activate
+                  ) : (
+                    <Panel
+                      task="generate"
+                      key={JSON.stringify([index, f.name, story, f.design])}
+                      feature={f}
+                      save={update}
+                    />
+                  )
                 ) : (
                   <p>
                     Local mode · Edit screen text and buttons here. For AI
@@ -388,15 +326,20 @@ function App() {
                       Clear saved review
                     </button>
                   </>
-                ) : client ? (
-                  <Review
-                    save={(answer) =>
-                      update({ reviews: { ...f.reviews, [mode]: answer } })
-                    }
-                    key={JSON.stringify([index, story, mode])}
-                    story={story}
-                    mode={mode}
-                  />
+                ) : configured ? (
+                  !Panel ? (
+                    activate
+                  ) : (
+                    <Panel
+                      task="review"
+                      save={(answer) =>
+                        update({ reviews: { ...f.reviews, [mode]: answer } })
+                      }
+                      key={JSON.stringify([index, story, mode])}
+                      story={story}
+                      mode={mode}
+                    />
+                  )
                 ) : (
                   <p>
                     Local mode · AI reviews need a TensorPass site key. See the
@@ -417,12 +360,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(
-  client ? (
-    <AiConnectProvider client={client} locale="en">
-      <App />
-    </AiConnectProvider>
-  ) : (
-    <App />
-  ),
-);
+createRoot(document.getElementById("root")).render(<App />);

@@ -2,6 +2,8 @@ export const instruction = `Design a working click-through prototype for this fe
 {"color":"#125344","background":"#eef4f1","radius":14,"font":"system-ui","screens":[{"title":"...","body":"...","fields":["..."],"actions":[{"label":"...","to":1}]}]}.
 Use 3 to 8 reachable screens, initial state, success, recoverable error or alternate path. Each screen has 1 to 4 actions with zero-based destination indices. Include a restart path. Use up to 4 text field labels per screen, never request sensitive details. No HTML or scripts. Use six-digit hex, radius 0 to 32, font system-ui, Georgia, Arial or monospace.`;
 export function validate(raw) {
+  if (typeof raw !== "string" || raw.length > 256000)
+    throw Error("Prototype too large");
   const data = JSON.parse(
     raw
       .trim()
@@ -42,7 +44,20 @@ export function validate(raw) {
     )
       throw Error("Invalid theme");
   }
-  return data;
+  // Persist only the fields used by the renderer.
+  const { color, background, font, radius } = data;
+  return {
+    color,
+    background,
+    font,
+    radius,
+    screens: s.map(({ title, body, fields, actions }) => ({
+      title,
+      body,
+      fields,
+      actions: actions.map(({ label, to }) => ({ label, to })),
+    })),
+  };
 }
 export function starter(title, story) {
   return {
@@ -93,8 +108,8 @@ export function render(flow, design = "") {
     ) > 150
       ? "#111"
       : "white";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';form-action 'none';base-uri 'none'"><title>${esc(flow.screens[0].title)}</title>
-<style>*{box-sizing:border-box}body{background:${bg};color:#19282b;font:16px/1.5 ${["Georgia", "Arial", "monospace", "system-ui"].includes(font) ? font : "system-ui"};margin:0;padding:6%;overflow-wrap:anywhere}main{max-width:480px;margin:auto}section{--r:${Number.isFinite(radius) ? Math.max(0, Math.min(radius, 32)) : 14}px;border-radius:var(--r);padding:24px;background:white;box-shadow:0 6px 25px #17354312}h1{font-size:24px;margin:0}p{white-space:pre-wrap}button,input{display:block;width:100%;margin:10px 0 0;padding:12px;border:1px solid #ccc;border-radius:var(--r);font:inherit}button{cursor:pointer;background:white;color:#152825}button:first-of-type{background:${color};color:${ink};border-color:transparent}#restart{width:auto;margin:0 0 14px auto;font-size:14px;padding:6px 12px;background:white;color:#16362e;border:1px solid #ccd5cf}label{display:block;margin:12px 0}small{display:block;margin:12px 0;color:#334}</style></head><body><main><small>Prototype · Simulated actions</small><button id="restart" type="button">Restart flow</button>${flow.screens.map((s, i) => `<section dir="auto" ${i ? "hidden" : ""}><h1 tabindex="-1">${esc(s.title)}</h1><p>${esc(s.body)}</p>${s.fields.map((f) => `<label>${esc(f)}<input autocomplete="off" required></label>`).join("")}${s.actions.map((a) => `<button data-to="${a.to}">${esc(a.label)}</button>`).join("")}</section>`).join("")}</main>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'sha256-FBxO7txXFxBPCgBxPN/BIQKbI+y/vMdZ8m8/NyuwBw8=';object-src 'none';connect-src 'none';form-action 'none';base-uri 'none'"><title>${esc(flow.screens[0].title)}</title>
+<style>*{box-sizing:border-box}body{background:${bg};color:#19282b;font:16px/1.5 ${["Georgia", "Arial", "monospace", "system-ui"].includes(font) ? font : "system-ui"};margin:0;padding:6%;overflow-wrap:anywhere}main{max-width:480px;margin:auto}section{--r:${Number.isFinite(radius) ? Math.max(0, Math.min(radius, 32)) : 14}px;border-radius:var(--r);padding:24px;background:white;box-shadow:0 6px 25px #17354312}h1{font-size:24px;margin:0}p{white-space:pre-wrap}button,input{display:block;width:100%;margin:10px 0 0;padding:12px;border:1px solid #ccc;border-radius:var(--r);font:inherit}button{cursor:pointer;background:white;color:#152825}button:first-of-type{background:${color};color:${ink};border-color:transparent}#restart{width:auto;margin:0 0 14px auto;font-size:14px;padding:6px 12px;background:white;color:#16362e;border:1px solid #ccd5cf}label{display:block;margin:12px 0}small{display:block;margin:12px 0;color:#334}</style></head><body><main><small>Prototype · Simulated actions</small><button id="restart" type="button">Restart flow</button>${flow.screens.map((s, i) => `<section dir="auto" ${i ? "hidden" : ""}><h1 tabindex="-1">${esc(s.title)}</h1><p>${esc(s.body)}</p>${s.fields.map((f) => `<label>${esc(f)}<input autocomplete="off" required></label>`).join("")}${s.actions.map((a) => `<button data-to="${Number(a.to)}">${esc(a.label)}</button>`).join("")}</section>`).join("")}</main>
 <script>const screens=document.querySelectorAll('section');document.querySelector('#restart').onclick=()=>{screens.forEach((page,i)=>page.hidden=i!==0);document.querySelectorAll('input').forEach(input=>input.value='');screens[0].querySelector('h1').focus()};
 document.querySelectorAll('section button').forEach(b=>b.onclick=()=>{const page=b.parentNode;if(b===page.querySelector('button')&&Array.from(page.querySelectorAll('input')).some(i=>!i.reportValidity()))return;page.hidden=true;const next=screens[Number(b.dataset.to)];next.hidden=false;next.querySelector('h1').focus()})</script></body></html>`;
 }

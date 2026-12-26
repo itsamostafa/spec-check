@@ -1,6 +1,6 @@
 import os, tempfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=['--no-sandbox'])
     t = b.new_page(viewport={'width': 390, 'height': 850})
@@ -17,7 +17,7 @@ with sync_playwright() as p:
     t.locator('input').fill('Booking')
     t.locator('textarea').first.fill('Book a call')
     t.locator('.design').fill('--primary: #3344aa;')
-    assert frame.get_by_text('Continue').evaluate('e=>getComputedStyle(e).backgroundColor') == 'rgb(51, 68, 170)'
+    expect(frame.get_by_text('Continue')).to_have_css('background-color', 'rgb(51, 68, 170)')
     with t.expect_download() as d:
         t.get_by_text('Download HTML').click()
     d.value.save_as(str(path))
@@ -37,7 +37,9 @@ with sync_playwright() as p:
     frame.get_by_text('Payment failed').click()
     frame.get_by_text('Restart flow').click()
     frame.get_by_text('Payment found').wait_for()
+    t.locator("input").first.fill("Pending edit")
     t.evaluate("localStorage.setItem('speccheck.features.v1','bad')")
+    t.get_by_text('Saved data changed elsewhere.',exact=False).wait_for()
     t.reload()
     t.get_by_role('alert').wait_for()
     t.locator('input').first.fill('Temporary change')

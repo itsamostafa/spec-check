@@ -46,3 +46,11 @@ Use **Edit screens** to adjust titles, descriptions and button copy without an A
 The workspace module validates stored records and decides when a review or export is current. Invalid storage opens a temporary workspace without overwriting the previous data. Each mounted AI task has a separate SDK conversation reference. The app accepts a completed answer only for the question it submitted.
 
 For a browser smoke test, install Python Playwright and Chromium, run npm run build without a site key, serve dist on localhost:4195 and run python tests/browser.py. Set CHROMIUM to a custom browser executable if needed. The test covers editing, storage recovery and a downloaded prototype. It does not call an AI service.
+
+## Privacy and loading
+
+With a site key configured, choose **Enable AI** to load the TensorPass SDK. The local editor and HTML export work before loading it. A public site key is included in the build. Never put a secret in a Vite client variable. Stories, designs and reviews are stored unencrypted in browser storage. Use fictional data on shared devices. Exported files contain visible screen copy and all alternate screens.
+
+The preview uses a sandboxed iframe. Standalone HTML permits only the bundled navigation script by its SHA-256 hash, blocks external connections and disables form submission. The test suite checks the hash against the emitted script. Update the policy when intentionally changing navigation code.
+
+Storage writes are batched after 250 ms of inactivity and flushed on page hide. A changed storage snapshot pauses saving to avoid overwriting another tab. This check is best effort, not a transactional multi-user store.
