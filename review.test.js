@@ -10,3 +10,9 @@ test("preserve Arabic and quotes", () =>
   assert.ok(
     prompt('طلب "جديد"', modes[0]).endsWith(JSON.stringify('طلب "جديد"')),
   ));
+test("review prompt requests reconciliation, not assumptions", async () => {
+  const { system } = await import("./review.js");
+  assert.match(system, /never equate a timeout/);
+  assert.match(system, /duplicate prevention/);
+  assert.match(prompt(sample, modes[0]), /unknown\/pending outcome/);
+});

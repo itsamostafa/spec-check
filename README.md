@@ -2,6 +2,14 @@
 
 Turn each feature into an interactive HTML prototype and review its user story with TensorPass AI Connect. Each feature has its own story, design notes and current prototype. Data stays in this browser’s local storage until cleared. AI requests share the selected input with the answering service. Use fictional data.
 
+## Live demo
+
+**[Open SpecCheck](https://itsamostafa.github.io/spec-check/)** — deployed on GitHub Pages with TensorPass AI Connect. Open the example payment-retry feature, click Enable AI, and generate a prototype or review. If prompted, connect your own AI provider. No server-side API keys are required.
+
+The app has been smoke-tested with live AI generation and review responses, including interactive prototype navigation. Generated content is a draft: validate it against real business rules before using it in delivery.
+
+Deployment runs through [GitHub Actions](https://github.com/itsamostafa/spec-check/actions): install, test, build with base `/spec-check/`, and publish to Pages. The public TensorPass site key is supplied through the repository variable `VITE_TENSORPASS_SITE_KEY`. The GitHub Pages hostname works for AI Connect but is not eligible for TensorPass Explore listings.
+
 ## Try it locally
 
 Use Node.js 24 and npm.
@@ -16,7 +24,7 @@ Open the URL printed by Vite. Try **Payment failed → Retry payment** in the ex
 
 ## Generate a feature-specific prototype
 
-Create a public site key at [TensorPass Your sites](https://plan.tensorpass.app/sites). Set VITE_TENSORPASS_SITE_KEY=tpk_... in .env.local and restart Vite. Use the key for your deployment domain, also accepted on localhost. Never enter a provider secret. For deployment, set the variable before building and serve dist/ at the domain root.
+Create a public site key at [TensorPass Your sites](https://plan.tensorpass.app/sites). Set VITE_TENSORPASS_SITE_KEY=tpk_... in .env.local and restart Vite. Use the key for your deployment domain, also accepted on localhost. Never enter a provider secret. For deployment, set the variable before building. Set Vite’s base to the hosting path (the Pages workflow uses `/spec-check/`) and serve dist/ there.
 
 Select a feature, connect your AI if prompted, then choose **Generate prototype**. Try “As a customer, I want to reschedule my booking and choose another time if a slot has been taken.” Check the success and unavailable-slot paths. Generated flows replace the current preview after validation. Download a copy before replacing one. Switching feature or mode during generation can discard an unfinished result.
 
@@ -57,8 +65,8 @@ Storage writes are batched after 250 ms of inactivity and flushed on page hide. 
 
 ## Epics, richer reviews and design files
 
-An epic has a name and description and groups features. Add an epic, create features in it, or use Move to epic on an existing feature. Existing local workspaces migrate into General automatically. Reviews now use Markdown headings, bold labels and lists rendered as text-safe React elements.
+An epic has a name and description and groups features. Add an epic, create features in it, or use Move to epic on an existing feature. Existing local workspaces migrate into General automatically. Reviews use Markdown headings, bold and italic labels, and ordered or unordered lists rendered as text-safe React elements. Each review tab has an Edit button to open its rich-text editor; edit generated output, the sample, or start a review manually. Save or cancel changes independently per feature and review type. Formatting is stored as Markdown rather than arbitrary HTML, and pasted content arrives as plain text. Editing does not send anything to the AI provider.
 
 Choose Upload file or Browse GitHub in the Design system section. The picker navigates folders in public GitHub repositories, optionally at a branch/tag, and imports one supported text file up to 50 KB (CSS, SCSS, JSON, Markdown, text, YAML or tokens). Private repositories require downloading the file and uploading it manually. No GitHub access token is collected. Imported content is editable and is included in AI prototype requests after user action. The local renderer applies supported CSS tokens only; other formats provide design context to the AI. Inspect file content for secrets before importing. All storage remains local.
 
-The epic and file-picker browser checks live in tests/epics-browser.py and simulate GitHub responses.
+The epic and file-picker browser checks live in tests/epics-browser.py and simulate GitHub responses. Run tests/reviews-browser.py for the review editor, persistence, cancellation, feature isolation, safe text rendering, and mobile layout. The pull-request CI runs these browser checks before merge.

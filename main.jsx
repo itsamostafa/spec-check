@@ -17,6 +17,7 @@ function Preview({ html }) {
   );
 }
 import { Rich, examples } from "./rich.jsx";
+import ReviewEditor from "./ReviewEditor.jsx";
 import DesignPicker from "./DesignPicker.jsx";
 import { defaultEpic, restoreWorkspace } from "./epics.js";
 import { render, starter } from "./prototype.js";
@@ -55,6 +56,34 @@ function example() {
       source: "Example",
     },
   ];
+}
+function ReviewPane({ feature, mode, Panel, activate, save }) {
+  const [editing, edit] = useState(false);
+  const saved = feature.reviews?.[mode];
+  const exampleText = feature.story === sample ? examples[modes.indexOf(mode)] : "";
+  return <>
+    <div className="toolbar review-heading">
+      <h2>{mode}</h2>
+      <button className="link" onClick={() => edit(true)} aria-label={"Edit " + mode.toLowerCase()}>Edit</button>
+    </div>
+    {saved ? (
+      <>
+        <div className="answer" dir="auto"><Rich text={saved} /></div>
+        <button className="link review-clear" onClick={() => {
+          if (window.confirm("Clear this saved review?")) save(undefined);
+        }}>Clear saved review</button>
+      </>
+    ) : (
+      <>
+        {!editing && (configured ? (!Panel ? activate : (
+          <Panel task="review" save={save} story={feature.story} mode={mode} />
+        )) : <p>Local mode · AI reviews need a TensorPass site key. See the README for setup.</p>)}
+        {exampleText && <aside><small>Written example · Payment retry</small><Rich text={exampleText}/></aside>}
+      </>
+    )}
+    {editing && <ReviewEditor mode={mode} initial={saved ?? exampleText}
+      cancel={() => edit(false)} save={text => { save(text); edit(false); }}/>}
+  </>;
 }
 function App() {
   const [Panel, enable] = useState(null);
@@ -530,52 +559,10 @@ function App() {
                     )}
                   </>
                 ) : (
-                  <>
-                    {f.reviews?.[mode] ? (
-                      <>
-                        <div className="answer" dir="auto">
-                          <Rich text={f.reviews[mode]} />
-                        </div>
-                        <button
-                          className="link"
-                          onClick={() =>
-                            update({
-                              reviews: { ...f.reviews, [mode]: undefined },
-                            })
-                          }
-                        >
-                          Clear saved review
-                        </button>
-                      </>
-                    ) : configured ? (
-                      !Panel ? (
-                        activate
-                      ) : (
-                        <Panel
-                          task="review"
-                          save={(answer) =>
-                            update({
-                              reviews: { ...f.reviews, [mode]: answer },
-                            })
-                          }
-                          key={JSON.stringify([index, story, mode])}
-                          story={story}
-                          mode={mode}
-                        />
-                      )
-                    ) : (
-                      <p>
-                        Local mode · AI reviews need a TensorPass site key. See
-                        the README for setup.
-                      </p>
-                    )}
-                    {!f.reviews?.[mode] && story === sample && (
-                      <aside>
-                        <small>Written example · Payment retry</small>
-                        <Rich text={examples[modes.indexOf(mode)]} />
-                      </aside>
-                    )}
-                  </>
+                  <ReviewPane key={JSON.stringify([index, story, mode])}
+                    feature={f} mode={mode} Panel={Panel} activate={activate}
+                    save={answer => update({ reviews: { ...f.reviews, [mode]: answer } })}
+                  />
                 )}
               </div>
             </section>

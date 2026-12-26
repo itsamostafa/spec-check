@@ -1,35 +1,34 @@
 import React from "react";
-export function Rich({ text }) {
-  const inline = (s) =>
-    s
-      .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
-      .map((part, i) =>
-        part.startsWith("**") && part.endsWith("**") ? (
-          <strong key={i}>{part.slice(2, -2)}</strong>
-        ) : part.startsWith("`") && part.endsWith("`") ? (
-          <code key={i}>{part.slice(1, -1)}</code>
-        ) : (
-          part
-        ),
-      );
+
+function inline(s) {
+  return s.split(/(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith("***") && part.endsWith("***") && part.length > 6 ? <strong key={i}><em>{part.slice(3, -3)}</em></strong> :
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> :
+    part.startsWith("*") && part.endsWith("*") && part.length > 2 ? <em key={i}>{part.slice(1, -1)}</em> :
+    part.startsWith("`") && part.endsWith("`") && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code> : part
+  );
+}
+
+export function Rich({ text, ...props }) {
+  const blocks = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const h = line.match(/^#{1,6}\s+(.*)/);
+    const list = line.match(/^\s*([-*]|\d+\.)\s+(.*)/);
+    if (h) blocks.push({ type: "h3", text: h[1] });
+    else if (list) {
+      const type = /\d/.test(list[1]) ? "ol" : "ul";
+      const last = blocks.at(-1);
+      if (last?.type === type) last.items.push(list[2]);
+      else blocks.push({ type, items: [list[2]] });
+    } else blocks.push({ type: "p", text: line });
+  }
   return (
-    <div className="rich" dir="auto">
-      {text
-        .split(/\r?\n/)
-        .filter((x) => x.trim())
-        .map((line, i) => {
-          const h = line.match(/^#{1,6}\s+(.*)/);
-          if (h) return <h3 key={i}>{inline(h[1])}</h3>;
-          const list = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
-          if (list)
-            return (
-              <div className="rich-bullet" key={i}>
-                <span aria-hidden>•</span>
-                <div>{inline(list[1])}</div>
-              </div>
-            );
-          return <p key={i}>{inline(line)}</p>;
-        })}
+    <div {...props} className={["rich", props.className].filter(Boolean).join(" ")} dir="auto">
+      {blocks.map(({type, text, items}, i) => {
+        const Tag = type;
+        return <Tag key={i}>{items ? items.map((item, j) => <li key={j}>{inline(item)}</li>) : inline(text)}</Tag>;
+      })}
     </div>
   );
 }
