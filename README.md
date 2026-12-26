@@ -38,3 +38,27 @@ AiConnectProvider, ConnectButton and useAiChat from @tensorpass/aiconnect-react 
 Run npm test for unit tests and npm run build for production. A live AI smoke test requires a valid site key and an answering provider. Verify generated flows before sharing.
 
 AI assistance: GPT-6.3 Astra helped write the code, tests and documentation.
+
+## Edit and verify a feature
+
+Use **Edit screens** to adjust titles, descriptions and button copy without an AI account. Save the draft before switching features. Navigation targets stay fixed. Restart flow clears typed prototype inputs. Name or story changes mark a saved prototype out of date and block HTML export until you regenerate or use the starter. Changing the story also clears saved reviews. Completed reviews are stored per feature and focus in this browser, so use sample data on shared devices.
+
+The workspace module validates stored records and decides when a review or export is current. Invalid storage opens a temporary workspace without overwriting the previous data. Each mounted AI task has a separate SDK conversation reference. The app accepts a completed answer only for the question it submitted.
+
+For a browser smoke test, install Python Playwright and Chromium, run npm run build without a site key, serve dist on localhost:4195 and run python tests/browser.py. Set CHROMIUM to a custom browser executable if needed. The test covers editing, storage recovery and a downloaded prototype. It does not call an AI service.
+
+## Privacy and loading
+
+With a site key configured, choose **Enable AI** to load the TensorPass SDK. The local editor and HTML export work before loading it. A public site key is included in the build. Never put a secret in a Vite client variable. Stories, designs and reviews are stored unencrypted in browser storage. Use fictional data on shared devices. Exported files contain visible screen copy and all alternate screens.
+
+The preview uses a sandboxed iframe. Standalone HTML permits only the bundled navigation script by its SHA-256 hash, blocks external connections and disables form submission. The test suite checks the hash against the emitted script. Update the policy when intentionally changing navigation code.
+
+Storage writes are batched after 250 ms of inactivity and flushed on page hide. A changed storage snapshot pauses saving to avoid overwriting another tab. This check is best effort, not a transactional multi-user store.
+
+## Epics, richer reviews and design files
+
+An epic has a name and description and groups features. Add an epic, create features in it, or use Move to epic on an existing feature. Existing local workspaces migrate into General automatically. Reviews now use Markdown headings, bold labels and lists rendered as text-safe React elements.
+
+Choose Upload file or Browse GitHub in the Design system section. The picker navigates folders in public GitHub repositories, optionally at a branch/tag, and imports one supported text file up to 50 KB (CSS, SCSS, JSON, Markdown, text, YAML or tokens). Private repositories require downloading the file and uploading it manually. No GitHub access token is collected. Imported content is editable and is included in AI prototype requests after user action. The local renderer applies supported CSS tokens only; other formats provide design context to the AI. Inspect file content for secrets before importing. All storage remains local.
+
+The epic and file-picker browser checks live in tests/epics-browser.py and simulate GitHub responses.
