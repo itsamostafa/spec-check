@@ -87,6 +87,11 @@ function App() {
   const [items, setItems] = useState(loaded.items);
   const [index, select] = useState(0);
   const [mode, choose] = useState("Prototype");
+  const [status, setStatus] = useState(
+    loaded.raw ? "Saved locally" : "Local workspace",
+  );
+  const nameField = React.useRef(null);
+  const [wide, expand] = useState(false);
   const [warning, warn] = useState("");
   const f = items[index];
   const story = f.story;
@@ -108,6 +113,7 @@ function App() {
       snapshot.current = serialized;
       pending.current = null;
       warn("");
+      setStatus("Saved locally");
     } catch {
       warn("Storage unavailable. Download your HTML before closing.");
     }
@@ -128,6 +134,7 @@ function App() {
     setItems(next);
     if (loaded.locked) return;
     pending.current = next;
+    setStatus("Saving…");
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
   }
@@ -157,17 +164,62 @@ function App() {
   return (
     <>
       <header>
-        <strong>
-          <b>✓</b> SpecCheck
-        </strong>
-        <small>Powered by TensorPass AI Connect</small>
+        <div className="bar">
+          <strong>
+            <b>✓</b>SpecCheck
+          </strong>
+          <span className="powered">TensorPass AI Connect</span>
+          <small role="status">
+            {loaded.locked || warning ? "Not saved" : status}
+          </small>
+        </div>
       </header>
       <main>
-        <h1>Feature workspace</h1>
-        <p>
-          Write a story, edit the screens and export a working HTML demo. Saved
-          locally in this browser.
-        </p>
+        <div className="heading">
+          <h1>Feature workspace</h1>
+          <button
+            className="jump link"
+            onClick={() => {
+              choose("Prototype");
+              const output = document.getElementById("output");
+              output.focus({ preventScroll: true });
+              output.scrollIntoView();
+            }}
+          >
+            Preview ↓
+          </button>
+          <div className="row">
+            <select
+              aria-label="Feature"
+              value={index}
+              onChange={(e) => (select(Number(e.target.value)), expand(false))}
+            >
+              {items.map((x, i) => (
+                <option key={i} value={i}>
+                  {i + 1}. {x.name || "Untitled"}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                persist([
+                  ...items,
+                  {
+                    name: "Feature " + (items.length + 1),
+                    story: "",
+                    design: f.design,
+                  },
+                ]);
+                expand(false);
+                select(items.length);
+                requestAnimationFrame(() => nameField.current?.select());
+                choose("Prototype");
+              }}
+            >
+              + Feature
+            </button>
+          </div>
+        </div>
         {loaded.locked && (
           <p role="alert">
             Saved workspace unavailable. This session is temporary. Your
@@ -175,40 +227,14 @@ function App() {
           </p>
         )}
         {warning && <p role="alert">{warning}</p>}
-        <div className="row">
-          <select
-            aria-label="Feature"
-            value={index}
-            onChange={(e) => select(Number(e.target.value))}
-          >
-            {items.map((x, i) => (
-              <option key={i} value={i}>
-                {i + 1}. {x.name || "Untitled"}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => {
-              persist([
-                ...items,
-                {
-                  name: "Feature " + (items.length + 1),
-                  story: "",
-                  design: f.design,
-                },
-              ]);
-              select(items.length);
-              choose("Prototype");
-            }}
-          >
-            + Feature
-          </button>
-        </div>
-        <article>
-          <section>
+        <article className={wide ? "wide" : ""}>
+          <section className="brief">
+            <h2>Feature details</h2>
             <label>
               Feature name
               <input
+                ref={nameField}
+                dir="auto"
                 maxLength={90}
                 value={f.name}
                 onChange={(e) => change({ name: e.target.value })}
@@ -218,142 +244,169 @@ function App() {
               User story
               <textarea
                 dir="auto"
+                placeholder="As a … I want … so that …"
                 maxLength={3000}
                 value={story}
                 onChange={(e) => change({ story: e.target.value })}
               />
             </label>
             <label>
-              Design system · optional
+              Design system <small>Optional</small>
               <textarea
                 className="design"
                 dir="auto"
-                placeholder="Paste design notes or CSS tokens"
+                placeholder="Paste style guidelines or CSS tokens…"
                 maxLength={5000}
                 value={f.design}
                 onChange={(e) => update({ design: e.target.value })}
               />
             </label>
             <small>
-              New features inherit these notes. Try --primary: #3344aa;
-              --radius: 8px;
+              Copied to new features. Try <code>--primary: #3344aa;</code>
             </small>
-            <h2>Output</h2>
-            {["Prototype", ...modes].map((m) => (
-              <button
-                key={m}
-                className="option"
-                aria-pressed={m === mode}
-                onClick={() => choose(m)}
-              >
-                {m}
-                <span>{m === mode ? "●" : "○"}</span>
-              </button>
-            ))}
           </section>
-          <section>
-            <h2>{mode}</h2>
-            {mode === "Prototype" ? (
-              <>
-                <p>
-                  {f.source || "Starter template"} · {flow.screens.length}{" "}
-                  screens
-                </p>
-                {f.stale && (
-                  <p role="alert">
-                    Previous version. Generate a new flow or use the starter for
-                    the updated story before exporting.
-                  </p>
-                )}
-                {!f.stale && canExport(f) && (
-                  <Editor
-                    key={JSON.stringify([index, flow, story])}
-                    flow={flow}
-                    save={(flow) =>
-                      update({ flow, source: "Edited prototype", stale: false })
-                    }
-                  />
-                )}
-                <Preview key={index} html={html} />
-                <div className="row">
-                  <button disabled={!canExport(f)} onClick={download}>
-                    Download HTML
-                  </button>
-                  {f.flow && (
-                    <button
-                      className="link"
-                      onClick={() =>
-                        window.confirm(
-                          "Replace the current preview with the starter?",
-                        ) && update({ flow: null, source: null, stale: false })
-                      }
-                    >
-                      Use starter
-                    </button>
-                  )}
-                </div>
-                {configured ? (
-                  !Panel ? (
-                    activate
-                  ) : (
-                    <Panel
-                      task="generate"
-                      key={JSON.stringify([index, f.name, story, f.design])}
-                      feature={f}
-                      save={update}
-                    />
-                  )
-                ) : (
-                  <p>
-                    Local mode · Edit screen text and buttons here. For AI
-                    generation, follow the TensorPass setup in the README.
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                {f.reviews?.[mode] ? (
-                  <>
-                    <div className="answer" dir="auto">
-                      {f.reviews[mode]}
+          <section className="output" id="output" tabIndex={-1}>
+            <nav aria-label="Output type">
+              {["Prototype", ...modes].map((m) => (
+                <button
+                  key={m}
+                  className="option"
+                  aria-pressed={m === mode}
+                  onClick={() => {
+                    choose(m);
+                    expand(false);
+                  }}
+                >
+                  {m}
+                </button>
+              ))}
+            </nav>
+            <div className="pane" key={mode}>
+              {mode === "Prototype" ? (
+                <>
+                  <div className="toolbar">
+                    <div>
+                      <h2>Interactive preview</h2>
+                      <small>
+                        {f.source || "Starter template"} · {flow.screens.length}{" "}
+                        screens
+                      </small>
                     </div>
                     <button
-                      className="link"
-                      onClick={() =>
-                        update({ reviews: { ...f.reviews, [mode]: undefined } })
-                      }
+                      className="download"
+                      disabled={!canExport(f)}
+                      onClick={download}
                     >
-                      Clear saved review
+                      Download HTML
                     </button>
-                  </>
-                ) : configured ? (
-                  !Panel ? (
-                    activate
+                  </div>
+                  {f.stale && (
+                    <p role="alert">
+                      Previous version. Generate a new flow or use the starter
+                      for the updated story before exporting.
+                    </p>
+                  )}
+                  <Preview key={index} html={html} />
+                  <div className="row">
+                    {!f.stale && canExport(f) && (
+                      <Editor
+                        key={JSON.stringify([index, flow, story])}
+                        flow={flow}
+                        save={(flow) =>
+                          update({
+                            flow,
+                            source: "Edited prototype",
+                            stale: false,
+                          })
+                        }
+                      />
+                    )}
+                    <button
+                      className="link expand"
+                      aria-pressed={wide}
+                      onClick={() => expand(!wide)}
+                    >
+                      {wide ? "Show details" : "Expand preview"}
+                    </button>
+                    {f.flow && (
+                      <button
+                        className="link"
+                        onClick={() =>
+                          window.confirm(
+                            "Replace the current preview with the starter?",
+                          ) &&
+                          update({ flow: null, source: null, stale: false })
+                        }
+                      >
+                        Use starter
+                      </button>
+                    )}
+                  </div>
+                  {configured ? (
+                    !Panel ? (
+                      activate
+                    ) : (
+                      <Panel
+                        task="generate"
+                        key={JSON.stringify([index, f.name, story, f.design])}
+                        feature={f}
+                        save={update}
+                      />
+                    )
                   ) : (
-                    <Panel
-                      task="review"
-                      save={(answer) =>
-                        update({ reviews: { ...f.reviews, [mode]: answer } })
-                      }
-                      key={JSON.stringify([index, story, mode])}
-                      story={story}
-                      mode={mode}
-                    />
-                  )
-                ) : (
-                  <p>
-                    Local mode · AI reviews need a TensorPass site key. See the
-                    README for setup.
-                  </p>
-                )}
-                {!f.reviews?.[mode] && story === sample && (
-                  <aside>
-                    <small>Written example · Payment retry</small>
-                    <p>{examples[modes.indexOf(mode)]}</p>
-                  </aside>
-                )}
-              </>
-            )}
+                    <p>
+                      Local mode · Customize the flow manually or configure
+                      TensorPass for AI generation.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {f.reviews?.[mode] ? (
+                    <>
+                      <div className="answer" dir="auto">
+                        {f.reviews[mode]}
+                      </div>
+                      <button
+                        className="link"
+                        onClick={() =>
+                          update({
+                            reviews: { ...f.reviews, [mode]: undefined },
+                          })
+                        }
+                      >
+                        Clear saved review
+                      </button>
+                    </>
+                  ) : configured ? (
+                    !Panel ? (
+                      activate
+                    ) : (
+                      <Panel
+                        task="review"
+                        save={(answer) =>
+                          update({ reviews: { ...f.reviews, [mode]: answer } })
+                        }
+                        key={JSON.stringify([index, story, mode])}
+                        story={story}
+                        mode={mode}
+                      />
+                    )
+                  ) : (
+                    <p>
+                      Local mode · AI reviews need a TensorPass site key. See
+                      the README for setup.
+                    </p>
+                  )}
+                  {!f.reviews?.[mode] && story === sample && (
+                    <aside>
+                      <small>Written example · Payment retry</small>
+                      <p>{examples[modes.indexOf(mode)]}</p>
+                    </aside>
+                  )}
+                </>
+              )}
+            </div>
           </section>
         </article>
       </main>
