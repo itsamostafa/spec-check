@@ -10,6 +10,9 @@ with sync_playwright() as p:
     t.goto('http://localhost:4195')
     path = Path(tempfile.mkdtemp()) / 'booking.html'
     frame = t.frame_locator('iframe')
+    frame.get_by_role('button', name='Still pending', exact=True).click()
+    frame.get_by_text('Payment still pending').wait_for()
+    frame.get_by_text('Check status again').click()
     frame.get_by_text('Payment failed').click()
     frame.get_by_text('Retry payment').click()
     frame.get_by_text('Order confirmed').wait_for()

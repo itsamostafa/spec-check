@@ -4,7 +4,7 @@ Turn each feature into an interactive HTML prototype and review its user story w
 
 ## Live demo
 
-**[Open SpecCheck](https://itsamostafa.github.io/spec-check/)** — deployed on GitHub Pages with TensorPass AI Connect. Open the example payment-retry feature, click Enable AI, and generate a prototype or review. If prompted, connect your own AI provider. No server-side API keys are required.
+**[Open SpecCheck](https://itsamostafa.github.io/spec-check/)** — deployed on GitHub Pages with TensorPass AI Connect. Open the example payment-retry feature and choose **Still pending** to see how uncertainty is handled. Try **Payment found** or **Payment failed** to explore confirmed outcomes. Enable AI to generate a feature-specific prototype or review. If prompted, connect your own AI provider. No server-side API keys are required.
 
 The app has been smoke-tested with live AI generation and review responses, including interactive prototype navigation. Generated content is a draft: validate it against real business rules before using it in delivery.
 
@@ -20,7 +20,7 @@ cp .env.example .env.local
 npm run dev
 ~~~
 
-Open the URL printed by Vite. Try **Payment failed → Retry payment** in the example. Add a feature, enter a story, then try **Simulate error → Try again → Continue**. Download HTML and open the file offline. The starter is a generic template. All prototype actions are simulations, with no business transactions or backend writes.
+Open the URL printed by Vite. Try **Still pending → Check status again**, then **Payment failed → Retry payment** in the example. Add a feature, enter a story, then try **Simulate error → Try again → Continue**. Download HTML and open the file offline. The starter is a generic template. All prototype actions are simulations, with no business transactions or backend writes.
 
 ## Generate a feature-specific prototype
 
@@ -67,6 +67,6 @@ Storage writes are batched after 250 ms of inactivity and flushed on page hide. 
 
 An epic has a name and description and groups features. Add an epic, create features in it, or use Move to epic on an existing feature. Existing local workspaces migrate into General automatically. Reviews use Markdown headings, bold and italic labels, and ordered or unordered lists rendered as text-safe React elements. Each review tab has an Edit button to open its rich-text editor; edit generated output, the sample, or start a review manually. Save or cancel changes independently per feature and review type. Formatting is stored as Markdown rather than arbitrary HTML, and pasted content arrives as plain text. Editing does not send anything to the AI provider.
 
-Choose Upload file or Browse GitHub in the Design system section. The picker navigates folders in public GitHub repositories, optionally at a branch/tag, and imports one supported text file up to 50 KB (CSS, SCSS, JSON, Markdown, text, YAML or tokens). Private repositories require downloading the file and uploading it manually. No GitHub access token is collected. Imported content is editable and is included in AI prototype requests after user action. The local renderer applies supported CSS tokens only; other formats provide design context to the AI. Inspect file content for secrets before importing. All storage remains local.
+Paste guidance or use **Upload file** / **Browse GitHub** inside the Design system field. The importer shows the selected source, confirms before replacing existing guidance, and allows detaching the source without losing its text. The picker navigates folders in public GitHub repositories, optionally at a branch/tag, and imports one supported text file up to 50 KB (CSS, SCSS, JSON, Markdown, text, YAML or tokens). Private repositories require downloading the file and uploading it manually. No GitHub access token is collected. Imported content is editable and is included in AI prototype requests after user action. The local renderer applies supported CSS tokens only; other formats provide design context to the AI. Inspect file content for secrets before importing. All storage remains local.
 
 The epic and file-picker browser checks live in tests/epics-browser.py and simulate GitHub responses. Run tests/reviews-browser.py for the review editor, persistence, cancellation, feature isolation, safe text rendering, and mobile layout. The pull-request CI runs these browser checks before merge.

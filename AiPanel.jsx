@@ -56,7 +56,7 @@ function Review({ story, mode, save }) {
   return answering ? (
     <>
       <p>
-        Only the story goes to your AI provider. Omit sensitive information.
+        Send only this story to your AI provider. Review the draft and resolve assumptions before handing it off.
       </p>
       <button
         disabled={!story.trim()}
@@ -66,7 +66,7 @@ function Review({ story, mode, save }) {
           send(q);
         }}
       >
-        Review story →
+        Generate {mode.toLowerCase()}
       </button>
     </>
   ) : (
@@ -98,12 +98,11 @@ function Generate({ feature, save }) {
       setProblem("Incomplete flow. Retry to keep all screens connected.");
     }
   }, [turn, busy, error]);
-  if (busy) return <button onClick={stop}>Stop generation</button>;
+  if (busy) return <div className="ai-progress"><p role="status">Generating a clickable flow. Your current preview stays available.</p><button onClick={stop}>Stop generation</button></div>;
   return (
     <div>
       <small>
-        Generation shares this feature and its design notes with your AI
-        provider.
+        Generate a draft from this story and its design guidance. Inspect the simulated flow before using it.
       </small>
       <div role="status">{error || problem}</div>
       {turn || error ? (
