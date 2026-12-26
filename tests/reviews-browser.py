@@ -13,6 +13,10 @@ with sync_playwright() as p:
         expect(editor).to_be_visible()
         editor.fill(mode + " custom draft")
         editor.press("Control+a")
+        # Replacing the sample text retains its original heading style.
+        # Set paragraph first, then apply explicit bold formatting.
+        page.get_by_role("button", name="Paragraph", exact=True).click()
+        editor.press("Control+a")
         page.get_by_role("button", name="Bold", exact=True).click()
         page.get_by_role("button", name="Save changes").click()
         expect(page.locator(".answer strong")).to_have_text(mode + " custom draft")
