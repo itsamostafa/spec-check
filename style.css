@@ -539,3 +539,18 @@ aside,
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+.rich ul, .rich ol { margin: 8px 0; padding-inline-start: 24px; }
+.rich li { margin: 7px 0; padding-inline-start: 3px; }
+.review-heading { flex-wrap: wrap; }
+.review-clear { margin-top: 12px; }
+.review-dialog { width: min(760px, 94vw); max-height: 90vh; border: 1px solid #dce4dd; border-radius: 16px; padding: 20px; color: inherit; background: white; box-shadow: 0 14px 50px #162d2730; }
+.review-dialog::backdrop { background: #142e2766; }
+.review-dialog .toolbar { margin-bottom: 12px; }
+.format-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #f3f7ed; border: 1px solid #dce4dd; border-radius: 10px 10px 0 0; }
+.format-toolbar button { min-height: 38px; padding: 6px 11px; }
+.review-editable { min-height: 220px; max-height: 50vh; overflow-y: auto; border: 1px solid #dce4dd; border-top: 0; border-radius: 0 0 10px 10px; padding: 16px; outline-offset: -3px; white-space: pre-wrap; }
+.review-editable:empty::before { content: "Write your review…"; color: #65736b; pointer-events: none; }
+.review-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.review-editable b { display: inline; background: none; color: inherit; width: auto; height: auto; border-radius: 0; }
+.review-editable strong { font-weight: 700; }
