@@ -37,7 +37,14 @@ function example() {
   flow.screens[0].actions = [
     { label: "Payment found", to: 1 },
     { label: "Payment failed", to: 2 },
+    { label: "Still pending", to: 3 },
   ];
+  flow.screens.push({
+    title: "Payment still pending",
+    body: "We have not confirmed the outcome. Do not retry yet. Check the status again to avoid a second charge.",
+    fields: [],
+    actions: [{ label: "Check status again", to: 0 }],
+  });
   flow.screens[1].title = "Order confirmed";
   flow.screens[1].body = "One payment received. Your order is on its way.";
   flow.screens[2].title = "No payment received";
@@ -70,7 +77,7 @@ function ReviewPane({ feature, mode, Panel, activate, save }) {
       <>
         <div className="answer" dir="auto"><Rich text={saved} /></div>
         <button className="link review-clear" onClick={() => {
-          if (window.confirm("Clear this saved review?")) save(undefined);
+          if (window.confirm("Clear this saved review? You can generate or write a new one.")) save(undefined);
         }}>Clear saved review</button>
       </>
     ) : (
@@ -78,7 +85,7 @@ function ReviewPane({ feature, mode, Panel, activate, save }) {
         {!editing && (configured ? (!Panel ? activate : (
           <Panel task="review" save={save} story={feature.story} mode={mode} />
         )) : <p>Local mode · AI reviews need a TensorPass site key. See the README for setup.</p>)}
-        {exampleText && <aside><small>Written example · Payment retry</small><Rich text={exampleText}/></aside>}
+        {exampleText && <aside><small>Example review · Payment retry</small><Rich text={exampleText}/></aside>}
       </>
     )}
     {editing && <ReviewEditor mode={mode} initial={saved ?? exampleText}
@@ -104,7 +111,7 @@ function App() {
   const activate = (
     <div>
       <p>
-        Enable TensorPass to connect your AI. You choose when to send a request.
+        Connect your AI through TensorPass when you are ready to generate. Your story stays in this browser until you send a request.
       </p>
       <button disabled={loading} onClick={loadAI}>
         {loading ? "Loading…" : failed ? "Retry loading AI" : "Enable AI"}
@@ -215,7 +222,10 @@ function App() {
       </header>
       <main>
         <div className="heading">
-          <h1>Feature workspace</h1>
+          <div className="workspace-heading">
+            <h1>Feature workspace</h1>
+            <p>Turn a user story into a testable spec and a clickable prototype.</p>
+          </div>
           <button
             className="jump link"
             disabled={!hasFeature}
@@ -277,6 +287,11 @@ function App() {
           </p>
         )}
         {warning && <p role="alert">{warning}</p>}
+        {hasFeature && story === sample && <div className="demo-guide">
+          <div><strong>Try the payment-retry example</strong>
+          <p>Explore the clickable flow, then generate or edit the review. The goal is to resolve uncertainty before implementation.</p></div>
+          <button className="link" onClick={() => { choose("Prototype"); document.getElementById("output")?.scrollIntoView({block:"nearest"}); }}>Try prototype</button>
+        </div>}
         <section className="epicbar">
           <div className="row epic-controls">
             <label>
@@ -447,20 +462,6 @@ function App() {
                   onChange={(e) => change({ story: e.target.value })}
                 />
               </label>
-              <label>
-                Design system
-                <textarea
-                  className="design"
-                  dir="auto"
-                  placeholder="Paste style guidelines or CSS tokens…"
-                  maxLength={50000}
-                  value={f.design}
-                  onChange={(e) =>
-                    update({ design: e.target.value, designFile: "" })
-                  }
-                />
-              </label>
-              <small>Text, CSS tokens or design guidelines.</small>
               <DesignPicker key={index} feature={f} change={update} />
             </section>
             <section className="output" id="output" tabIndex={-1}>
@@ -553,8 +554,7 @@ function App() {
                       )
                     ) : (
                       <p>
-                        Local mode · Customize the flow manually or configure
-                        TensorPass for AI generation.
+                        The preview and editor work without AI. Configure TensorPass to generate a feature-specific flow.
                       </p>
                     )}
                   </>
